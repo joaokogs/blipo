@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Blipo
 
-## Getting Started
+Painel de acesso das barracas do festival. Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Supabase Auth + Postgres e Drizzle ORM.
 
-First, run the development server:
+## Como rodar
 
 ```bash
+npm install
+cp .env.local.example .env   # preencha as variáveis
+npm run db:migrate
+npm run db:seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variáveis
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variável | Uso |
+| --- | --- |
+| `DATABASE_URL` | Pooler de transação do Supabase (porta `6543`), usado pelo app |
+| `DIRECT_URL` | Session pooler (`5432`) ou conexão direta. Opcional: o projeto deriva de `DATABASE_URL` trocando `6543` por `5432` |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL do projeto |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Chave pública (pode ir ao cliente). Também aceita o nome antigo `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| `SUPABASE_SECRET_KEY` | Chave secreta — **somente no servidor**. Também aceita `SUPABASE_SERVICE_ROLE_KEY` |
+| `RESEND_API_KEY` | Envio da senha temporária por e-mail |
+| `EMAIL_FROM` | Remetente verificado no Resend |
+| `NEXT_PUBLIC_APP_URL` | URL pública usada nos e-mails |
 
-## Learn More
+Sem `RESEND_API_KEY`, a senha temporária aparece uma única vez no painel do admin e é registrada no console em desenvolvimento.
 
-To learn more about Next.js, take a look at the following resources:
+## Banco e migrations
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+O schema vive em `src/db/schema.ts`; o Drizzle Kit é a única fonte de migrations.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run db:generate   # gera SQL em drizzle/
+npm run db:migrate    # aplica no Supabase via DIRECT_URL
+npm run db:push       # alternativa: aplica o schema direto (dev)
+npm run db:seed       # admin master + barracas de exemplo
+```
 
-## Deploy on Vercel
+Não use `supabase db push` para as tabelas do app — evita drift.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Fluxo de acesso
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Admin master informa a barraca e o e-mail do responsável.
+2. O servidor gera uma senha temporária de 8 caracteres e cria/atualiza o usuário no Supabase Auth via `service_role`. Ela vale até ser usada ou substituída por um novo envio.
+3. O perfil em `profiles` recebe `must_change_password = true` e `temp_expires_at`.
+4. No login, o usuário com senha temporária cai em `/primeiro-acesso`, define a senha definitiva e só então acessa `/painel`.
+5. Definir a senha limpa o flag, encerra as outras sessões e registra o evento.
+6. Desabilitar a barraca bloqueia o painel e novos pedidos na hora (ban no Auth + checagem em toda requisição), sem apagar histórico.
+
+### Credenciais de seed
+
+- Admin master: `marina@saborerua.com` / `blipo1234`
+- Barracas com senha definida: `blipo1234`
+- Temporárias: `DOCE24HR` (Doce Fino), `MAR24HRS` (Paella do Mar), `PAO24HRS` (Pão & Vinho)
+
+## Rotas
+
+| Rota | Descrição |
+| --- | --- |
+| `/` | Landing |
+| `/login` | Login de barraca e organização |
+| `/primeiro-acesso` | Troca obrigatória da senha temporária |
+| `/painel` | Painel da barraca (requer senha definitiva) |
+| `/admin/acessos` | Admin master: liberar, reenviar, habilitar/desabilitar |
+
+## Segurança
+
+- `SUPABASE_SERVICE_ROLE_KEY` nunca chega ao cliente; todo acesso a dados é server-side.
+- RLS ligada e `anon`/`authenticated` sem acesso às tabelas.
+- O proxy (`src/proxy.ts`) apenas renova a sessão do Supabase; autorização é feita nos layouts/páginas e revalidada nas server actions.
+- A senha temporária é mostrada uma única vez e nunca é armazenada em claro.
