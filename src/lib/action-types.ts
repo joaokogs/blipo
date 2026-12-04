@@ -15,6 +15,11 @@ export type AccessActionState = {
   result?: AccessGrant;
 };
 
+export type MenuActionState = {
+  error?: string;
+  success?: string;
+};
+
 export type AccessRow = {
   stallId: string;
   stallName: string;

@@ -1,0 +1,268 @@
+import "server-only";
+
+import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
+
+import { db } from "@/db/client";
+import { orderItems, orders } from "@/db/schema";
+
+import {
+  ACTIVE_ORDER_STATUSES,
+  formatElapsed,
+  type OrderStatus,
+} from "./order-utils";
+
+export type OrderView = {
+  id: string;
+  code: string;
+  pickupCode: string;
+  customerName: string | null;
+  status: OrderStatus;
+  totalCents: number;
+  createdAt: string;
+  readyAt: string | null;
+  elapsed: string;
+  itemsLabel: string;
+  itemCount: number;
+};
+
+type ItemRow = {
+  orderId: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+};
+
+function startOfToday(): Date {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function buildItemMap(items: ItemRow[]): Map<string, ItemRow[]> {
+  const map = new Map<string, ItemRow[]>();
+
+  for (const item of items) {
+    const list = map.get(item.orderId) ?? [];
+    list.push(item);
+    map.set(item.orderId, list);
+  }
+
+  return map;
+}
+
+function toView(
+  order: {
+    id: string;
+    code: string;
+    pickupCode: string;
+    customerName: string | null;
+    status: OrderStatus;
+    totalCents: number;
+    createdAt: Date;
+    readyAt: Date | null;
+  },
+  items: ItemRow[] | undefined,
+): OrderView {
+  const list = items ?? [];
+
+  return {
+    id: order.id,
+    code: order.code,
+    pickupCode: order.pickupCode,
+    customerName: order.customerName,
+    status: order.status,
+    totalCents: order.totalCents,
+    createdAt: order.createdAt.toISOString(),
+    readyAt: order.readyAt?.toISOString() ?? null,
+    elapsed: formatElapsed(order.createdAt),
+    itemsLabel: list.map((item) => `${item.name} ×${item.quantity}`).join(", "),
+    itemCount: list.reduce((total, item) => total + item.quantity, 0),
+  };
+}
+
+async function itemsForOrders(orderIds: string[]): Promise<ItemRow[]> {
+  if (orderIds.length === 0) {
+    return [];
+  }
+
+  return db()
+    .select({
+      orderId: orderItems.orderId,
+      name: orderItems.name,
+      quantity: orderItems.quantity,
+      unitPriceCents: orderItems.unitPriceCents,
+    })
+    .from(orderItems)
+    .where(inArray(orderItems.orderId, orderIds));
+}
+
+export async function getPanelData(stallId: string) {
+  const today = startOfToday();
+
+  const [todayOrders, activeOrders] = await Promise.all([
+    db()
+      .select()
+      .from(orders)
+      .where(and(eq(orders.stallId, stallId), gte(orders.createdAt, today)))
+      .orderBy(desc(orders.createdAt)),
+    db()
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.stallId, stallId),
+          inArray(orders.status, ACTIVE_ORDER_STATUSES),
+        ),
+      )
+      .orderBy(asc(orders.createdAt)),
+  ]);
+
+  const ids = [...new Set([...todayOrders, ...activeOrders].map((order) => order.id))];
+  const items = await itemsForOrders(ids);
+  const itemMap = buildItemMap(items);
+
+  const validOrders = todayOrders.filter((order) => order.status !== "cancelled");
+  const revenueCents = validOrders.reduce((total, order) => total + order.totalCents, 0);
+  const avgTicketCents = validOrders.length
+    ? Math.round(revenueCents / validOrders.length)
+    : 0;
+
+  const prepTimes = validOrders
+    .filter((order) => order.readyAt)
+    .map(
+      (order) =>
+        (order.readyAt!.getTime() - order.createdAt.getTime()) / 60000,
+    )
+    .filter((minutes) => minutes >= 0);
+
+  const avgPrepMinutes = prepTimes.length
+    ? Math.round(prepTimes.reduce((total, value) => total + value, 0) / prepTimes.length)
+    : null;
+
+  const validIds = new Set(validOrders.map((order) => order.id));
+  const hourly = Array.from({ length: 7 }, (_, index) => {
+    const hour = index === 6 ? 0 : 18 + index;
+    const hourOrders = validOrders.filter(
+      (order) => order.createdAt.getHours() === hour,
+    );
+
+    return {
+      label: `${String(hour).padStart(2, "0")}h`,
+      valueCents: hourOrders.reduce((total, order) => total + order.totalCents, 0),
+      count: hourOrders.length,
+      highlight: false,
+    };
+  });
+
+  const peak = Math.max(...hourly.map((entry) => entry.valueCents));
+
+  for (const entry of hourly) {
+    entry.highlight = entry.valueCents > 0 && entry.valueCents === peak;
+  }
+
+  const topMap = new Map<string, { quantity: number; revenueCents: number }>();
+
+  for (const item of items) {
+    if (!validIds.has(item.orderId)) {
+      continue;
+    }
+
+    const current = topMap.get(item.name) ?? { quantity: 0, revenueCents: 0 };
+    current.quantity += item.quantity;
+    current.revenueCents += item.quantity * item.unitPriceCents;
+    topMap.set(item.name, current);
+  }
+
+  const topItems = [...topMap.entries()]
+    .map(([name, value]) => ({ name, ...value }))
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 4);
+
+  return {
+    kpis: {
+      ordersToday: validOrders.length,
+      revenueCents,
+      avgTicketCents,
+      avgPrepMinutes,
+    },
+    queue: activeOrders.map((order) => toView(order, itemMap.get(order.id))),
+    hourly,
+    topItems,
+    revenueCents,
+  };
+}
+
+export async function listOrders(stallId: string): Promise<OrderView[]> {
+  const rows = await db()
+    .select()
+    .from(orders)
+    .where(eq(orders.stallId, stallId))
+    .orderBy(desc(orders.createdAt))
+    .limit(120);
+
+  const items = await itemsForOrders(rows.map((row) => row.id));
+  const itemMap = buildItemMap(items);
+
+  return rows.map((row) => toView(row, itemMap.get(row.id)));
+}
+
+export async function setOrderStatus(input: {
+  stallId: string;
+  orderId: string;
+  next: "ready" | "picked_up";
+}): Promise<void> {
+  const [order] = await db()
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, input.orderId), eq(orders.stallId, input.stallId)))
+    .limit(1);
+
+  if (!order) {
+    throw new Error("Pedido não encontrado.");
+  }
+
+  const now = new Date();
+
+  if (input.next === "ready") {
+    if (order.status !== "received" && order.status !== "preparing") {
+      throw new Error("Este pedido não pode ser marcado como pronto.");
+    }
+
+    await db()
+      .update(orders)
+      .set({ status: "ready", readyAt: now })
+      .where(eq(orders.id, order.id));
+
+    return;
+  }
+
+  if (order.status !== "ready") {
+    throw new Error("Só é possível entregar um pedido pronto.");
+  }
+
+  await db()
+    .update(orders)
+    .set({ status: "picked_up", pickedUpAt: now })
+    .where(eq(orders.id, order.id));
+}
+
+export async function getOrderCounts(stallId: string) {
+  const rows = await db()
+    .select({ status: orders.status })
+    .from(orders)
+    .where(and(eq(orders.stallId, stallId), ne(orders.status, "cancelled")));
+
+  const counts = {
+    received: 0,
+    preparing: 0,
+    ready: 0,
+    picked_up: 0,
+    cancelled: 0,
+  };
+
+  for (const row of rows) {
+    counts[row.status] += 1;
+  }
+
+  return counts;
+}

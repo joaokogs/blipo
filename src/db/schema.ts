@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -61,6 +62,81 @@ export const accessEvents = pgTable(
   ],
 );
 
+export const orderStatus = pgEnum("order_status", [
+  "received",
+  "preparing",
+  "ready",
+  "picked_up",
+  "cancelled",
+]);
+
+export const menuItems = pgTable(
+  "menu_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stallId: uuid("stall_id")
+      .notNull()
+      .references(() => stalls.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    category: text("category").notNull().default("Destaques"),
+    priceCents: integer("price_cents").notNull(),
+    available: boolean("available").notNull().default(true),
+    featured: boolean("featured").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("menu_items_stall_name_unique").on(table.stallId, table.name),
+    index("menu_items_stall_idx").on(table.stallId, table.position),
+  ],
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stallId: uuid("stall_id")
+      .notNull()
+      .references(() => stalls.id, { onDelete: "cascade" }),
+    code: text("code").notNull().unique(),
+    pickupCode: text("pickup_code").notNull(),
+    customerName: text("customer_name"),
+    status: orderStatus("status").notNull().default("received"),
+    totalCents: integer("total_cents").notNull(),
+    paymentMethod: text("payment_method").notNull().default("pix"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("orders_stall_created_idx").on(table.stallId, table.createdAt),
+    index("orders_stall_status_idx").on(table.stallId, table.status),
+  ],
+);
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    menuItemId: uuid("menu_item_id").references(() => menuItems.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    quantity: integer("quantity").notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    notes: text("notes"),
+  },
+  (table) => [index("order_items_order_idx").on(table.orderId)],
+);
+
 export type Stall = typeof stalls.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type AccessEvent = typeof accessEvents.$inferSelect;
+export type MenuItem = typeof menuItems.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;

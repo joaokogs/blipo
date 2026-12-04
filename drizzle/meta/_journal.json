@@ -15,6 +15,13 @@
       "when": 1796339191142,
       "tag": "0001_productive_kat_farrell",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796355291000,
+      "tag": "0002_ordinary_gambit",
+      "breakpoints": true
     }
   ]
 }

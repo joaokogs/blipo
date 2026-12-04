@@ -65,7 +65,16 @@ Não use `supabase db push` para as tabelas do app — evita drift.
 | `/login` | Login de barraca e organização |
 | `/primeiro-acesso` | Troca obrigatória da senha temporária |
 | `/painel` | Painel da barraca (requer senha definitiva) |
+| `/painel/pedidos` | Fila e histórico; marcar pronto e confirmar retirada |
+| `/painel/cardapio` | CRUD do cardápio e disponibilidade |
 | `/admin/acessos` | Admin master: liberar, reenviar, habilitar/desabilitar |
+
+## Pedidos e cardápio
+
+- `menu_items`, `orders` e `order_items` guardam o cardápio e a operação da barraca.
+- A fila mostra pedidos `received`/`preparing`/`ready`; “Pronto” grava `ready_at` e “Entregar” grava `picked_up_at`.
+- Os KPIs, as vendas por hora e os mais vendidos são calculados dos pedidos do dia.
+- O seed cria o cardápio das barracas e cerca de 32 pedidos de exemplo para a Fumaça & Cia.
 
 ## Segurança
 

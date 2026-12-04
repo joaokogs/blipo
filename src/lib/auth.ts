@@ -14,6 +14,7 @@ export type SessionUser = {
   role: "admin" | "stall";
   stallId: string | null;
   stallName: string | null;
+  stallCategory: string | null;
   stallEnabled: boolean;
   mustChangePassword: boolean;
 };
@@ -36,6 +37,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       role: profiles.role,
       stallId: profiles.stallId,
       stallName: stalls.name,
+      stallCategory: stalls.category,
       stallEnabled: stalls.enabled,
       mustChangePassword: profiles.mustChangePassword,
     })
@@ -54,6 +56,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     role: row.role,
     stallId: row.stallId,
     stallName: row.stallName,
+    stallCategory: row.stallCategory,
     stallEnabled: row.stallEnabled ?? false,
     mustChangePassword: row.mustChangePassword,
   };
