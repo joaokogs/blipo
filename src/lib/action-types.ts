@@ -20,6 +20,23 @@ export type MenuActionState = {
   success?: string;
 };
 
+export type MenuAvailabilityActionState = {
+  error?: string;
+};
+
+export type CheckoutPriceChange = {
+  id: string;
+  name: string;
+  unitPriceCents: number;
+};
+
+export type CheckoutActionState = {
+  orderId?: string;
+  error?: string;
+  priceChanges?: CheckoutPriceChange[];
+  unavailableItems?: string[];
+};
+
 export type AccessRow = {
   stallId: string;
   stallName: string;

@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import type { MenuActionState } from "@/lib/action-types";
+import type {
+  MenuActionState,
+  MenuAvailabilityActionState,
+} from "@/lib/action-types";
 import { requireStallUser } from "@/lib/auth";
 import {
   deleteMenuItem,
@@ -23,6 +26,12 @@ async function currentStallId(): Promise<string> {
   return user.stallId;
 }
 
+function revalidateMenu(stallId: string) {
+  revalidatePath("/painel/cardapio");
+  revalidatePath("/comprar");
+  revalidatePath(`/comprar/${stallId}`);
+}
+
 export async function saveMenuItemAction(
   _previousState: MenuActionState,
   formData: FormData,
@@ -34,6 +43,10 @@ export async function saveMenuItemAction(
   const category = String(formData.get("category") ?? "");
   const price = String(formData.get("price") ?? "");
   const priceCents = parsePriceToCents(price);
+  const availabilityProvided = formData.get("availabilityProvided") === "1";
+  const available = availabilityProvided
+    ? formData.get("available") === "on"
+    : undefined;
 
   if (priceCents === null) {
     return { error: "Preço inválido. Use, por exemplo, 32,00." };
@@ -47,7 +60,7 @@ export async function saveMenuItemAction(
       description,
       category,
       priceCents,
-      available: formData.get("available") === "on",
+      available,
       featured: formData.get("featured") === "on",
     });
   } catch (error) {
@@ -60,24 +73,38 @@ export async function saveMenuItemAction(
     return { error: "Não foi possível salvar o item. Tente novamente." };
   }
 
-  revalidatePath("/painel/cardapio");
+  revalidateMenu(stallId);
 
   return {
     success: id ? "Item atualizado." : "Item adicionado ao cardápio.",
   };
 }
 
-export async function toggleMenuAvailability(formData: FormData): Promise<void> {
+export async function toggleMenuAvailability(
+  _previousState: MenuAvailabilityActionState,
+  formData: FormData,
+): Promise<MenuAvailabilityActionState> {
   const stallId = await currentStallId();
   const id = String(formData.get("id") ?? "");
   const available = formData.get("available") === "true";
 
   if (!id) {
-    return;
+    return { error: "Item inválido. Atualize a página e tente novamente." };
   }
 
-  await setMenuItemAvailability({ id, stallId, available });
-  revalidatePath("/painel/cardapio");
+  try {
+    await setMenuItemAvailability({ id, stallId, available });
+  } catch (error) {
+    console.error("[blipo] falha ao alterar disponibilidade do item", error);
+
+    return {
+      error: "Não foi possível atualizar a disponibilidade. Tente novamente.",
+    };
+  }
+
+  revalidateMenu(stallId);
+
+  return {};
 }
 
 export async function removeMenuItem(formData: FormData): Promise<void> {
@@ -89,5 +116,5 @@ export async function removeMenuItem(formData: FormData): Promise<void> {
   }
 
   await deleteMenuItem({ id, stallId });
-  revalidatePath("/painel/cardapio");
+  revalidateMenu(stallId);
 }

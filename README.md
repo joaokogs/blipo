@@ -62,6 +62,9 @@ Não use `supabase db push` para as tabelas do app — evita drift.
 | Rota | Descrição |
 | --- | --- |
 | `/` | Landing |
+| `/comprar` | Cardápio público das barracas do festival |
+| `/comprar/[stallId]` | Cardápio e sacola de uma barraca |
+| `/comprar/pedido/[id]` | Acompanhamento privado do pedido pelo link |
 | `/login` | Login de barraca e organização |
 | `/primeiro-acesso` | Troca obrigatória da senha temporária |
 | `/painel` | Painel da barraca (requer senha definitiva) |
@@ -72,6 +75,7 @@ Não use `supabase db push` para as tabelas do app — evita drift.
 ## Pedidos e cardápio
 
 - `menu_items`, `orders` e `order_items` guardam o cardápio e a operação da barraca.
+- Pedidos do cardápio público entram como `received` e usam `payment_method = 'pay_at_pickup'`; o pagamento acontece na retirada, no balcão.
 - A fila mostra pedidos `received`/`preparing`/`ready`; “Pronto” grava `ready_at` e “Entregar” grava `picked_up_at`.
 - Os KPIs, as vendas por hora e os mais vendidos são calculados dos pedidos do dia.
 - O seed cria o cardápio das barracas e cerca de 32 pedidos de exemplo para a Fumaça & Cia.

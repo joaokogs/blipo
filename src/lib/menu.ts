@@ -40,7 +40,7 @@ export async function saveMenuItem(input: {
   description: string;
   category: string;
   priceCents: number;
-  available: boolean;
+  available?: boolean;
   featured: boolean;
 }): Promise<{ id: string }> {
   const name = input.name.trim();
@@ -75,7 +75,9 @@ export async function saveMenuItem(input: {
           description: input.description.trim() || null,
           category,
           priceCents: input.priceCents,
-          available: input.available,
+          ...(input.available === undefined
+            ? {}
+            : { available: input.available }),
           featured: input.featured,
           updatedAt: now,
         })
@@ -97,7 +99,7 @@ export async function saveMenuItem(input: {
         description: input.description.trim() || null,
         category,
         priceCents: input.priceCents,
-        available: input.available,
+        available: input.available ?? true,
         featured: input.featured,
         position: (current?.maxPosition ?? 0) + 1,
       })

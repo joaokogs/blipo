@@ -64,6 +64,14 @@ function StatusPill({ status }: { status: OrderStatus }) {
   );
 }
 
+function paymentLabel(method: string): string {
+  if (method === "pay_at_pickup") return "Balcão";
+  if (method === "pix") return "PIX";
+  if (method === "card") return "Cartão";
+
+  return method;
+}
+
 export default async function OrdersPage({
   searchParams,
 }: {
@@ -137,7 +145,7 @@ export default async function OrdersPage({
       </nav>
 
       <div className="mt-4 overflow-x-auto border border-line">
-        <table className="w-full min-w-[900px] border-collapse text-left">
+        <table className="w-full min-w-[980px] border-collapse text-left">
           <thead className="bg-surface-2">
             <tr>
               {[
@@ -145,6 +153,7 @@ export default async function OrdersPage({
                 "Cliente",
                 "Itens",
                 "Total",
+                "Pagamento",
                 "Status",
                 "Horário",
                 "Ação",
@@ -162,7 +171,7 @@ export default async function OrdersPage({
             {filtered.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-4 py-10 text-center text-[11px] text-ink-3"
                 >
                   Nenhum pedido neste filtro.
@@ -179,10 +188,11 @@ export default async function OrdersPage({
                   <span className="font-mono text-[12px] font-medium">
                     {order.code}
                   </span>
-                  <span className="font-mono text-[12px] text-ink-3">
-                    {" "}
-                    · {order.pickupCode}
-                  </span>
+                  {order.pickupCode !== order.code ? (
+                    <span className="font-mono text-[12px] text-ink-3">
+                      {" "}· {order.pickupCode}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-4 py-3 text-[11px] whitespace-nowrap">
                   {order.customerName ?? "Cliente"}
@@ -192,6 +202,9 @@ export default async function OrdersPage({
                 </td>
                 <td className="px-4 py-3 text-[11px] whitespace-nowrap">
                   {formatBRL(order.totalCents)}
+                </td>
+                <td className="px-4 py-3 text-[10px] whitespace-nowrap text-ink-2">
+                  {paymentLabel(order.paymentMethod)}
                 </td>
                 <td className="px-4 py-3">
                   <StatusPill status={order.status} />

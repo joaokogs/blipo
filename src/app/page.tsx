@@ -26,16 +26,25 @@ export default function Home() {
           </p>
 
           <div className="mt-10 flex flex-col gap-3 sm:flex-row">
-            <Link href="/login" className="btn-primary">
-              Entrar no painel
+            <Link href="/comprar" className="btn-primary">
+              Ver barracas e pedir
             </Link>
             <Link
-              href="/login?perfil=admin"
+              href="/login"
               className="btn-ghost px-6 py-3.5 text-[13px]"
+            >
+              Entrar no painel
+            </Link>
+          </div>
+          <p className="mt-3 text-[11px] text-ink-3">
+            Organização?{" "}
+            <Link
+              href="/login?perfil=admin"
+              className="link-underline text-ink-2 hover:text-ink"
             >
               Área da organização
             </Link>
-          </div>
+          </p>
 
           <div className="mt-20 grid grid-cols-1 gap-px border-t border-line pt-6 sm:grid-cols-3">
             {[

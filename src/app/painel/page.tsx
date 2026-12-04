@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { LiveQueue } from "@/components/panel/queue";
@@ -92,9 +93,11 @@ export default async function StallPanelPage() {
           </h1>
         </div>
 
-        <span
-          className="inline-flex items-center gap-2 border border-line px-3 py-2 text-[11px] text-ink-2"
-          title="Página pública da barraca em breve"
+        <Link
+          href={`/comprar/${user.stallId}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 border border-line px-3 py-2 text-[11px] text-ink-2 transition-colors hover:border-ink hover:text-ink"
         >
           Ver barraca no festival
           <svg
@@ -109,7 +112,7 @@ export default async function StallPanelPage() {
           >
             <path d="M5 11 11 5M6 5h5v5" />
           </svg>
-        </span>
+        </Link>
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">

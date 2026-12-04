@@ -10,6 +10,7 @@ import {
   formatElapsed,
   type OrderStatus,
 } from "./order-utils";
+import { PAY_AT_PICKUP } from "./storefront-types";
 
 export type OrderView = {
   id: string;
@@ -18,6 +19,7 @@ export type OrderView = {
   customerName: string | null;
   status: OrderStatus;
   totalCents: number;
+  paymentMethod: string;
   createdAt: string;
   readyAt: string | null;
   elapsed: string;
@@ -58,6 +60,7 @@ function toView(
     customerName: string | null;
     status: OrderStatus;
     totalCents: number;
+    paymentMethod: string;
     createdAt: Date;
     readyAt: Date | null;
   },
@@ -72,6 +75,7 @@ function toView(
     customerName: order.customerName,
     status: order.status,
     totalCents: order.totalCents,
+    paymentMethod: order.paymentMethod,
     createdAt: order.createdAt.toISOString(),
     readyAt: order.readyAt?.toISOString() ?? null,
     elapsed: formatElapsed(order.createdAt),
@@ -122,9 +126,12 @@ export async function getPanelData(stallId: string) {
   const itemMap = buildItemMap(items);
 
   const validOrders = todayOrders.filter((order) => order.status !== "cancelled");
-  const revenueCents = validOrders.reduce((total, order) => total + order.totalCents, 0);
-  const avgTicketCents = validOrders.length
-    ? Math.round(revenueCents / validOrders.length)
+  const sales = validOrders.filter(
+    (order) => order.paymentMethod !== PAY_AT_PICKUP || order.status === "picked_up",
+  );
+  const revenueCents = sales.reduce((total, order) => total + order.totalCents, 0);
+  const avgTicketCents = sales.length
+    ? Math.round(revenueCents / sales.length)
     : 0;
 
   const prepTimes = validOrders
@@ -139,10 +146,10 @@ export async function getPanelData(stallId: string) {
     ? Math.round(prepTimes.reduce((total, value) => total + value, 0) / prepTimes.length)
     : null;
 
-  const validIds = new Set(validOrders.map((order) => order.id));
+  const saleIds = new Set(sales.map((order) => order.id));
   const hourly = Array.from({ length: 7 }, (_, index) => {
     const hour = index === 6 ? 0 : 18 + index;
-    const hourOrders = validOrders.filter(
+    const hourOrders = sales.filter(
       (order) => order.createdAt.getHours() === hour,
     );
 
@@ -163,7 +170,7 @@ export async function getPanelData(stallId: string) {
   const topMap = new Map<string, { quantity: number; revenueCents: number }>();
 
   for (const item of items) {
-    if (!validIds.has(item.orderId)) {
+    if (!saleIds.has(item.orderId)) {
       continue;
     }
 
