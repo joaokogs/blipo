@@ -14,6 +14,18 @@ export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
   "ready",
 ];
 
+export const ORDER_MOVES: Record<OrderStatus, readonly OrderStatus[]> = {
+  received: ["preparing", "ready"],
+  preparing: ["ready"],
+  ready: ["picked_up"],
+  picked_up: [],
+  cancelled: [],
+};
+
+export function canMoveOrder(from: OrderStatus, to: OrderStatus): boolean {
+  return ORDER_MOVES[from].includes(to);
+}
+
 export function formatBRL(cents: number): string {
   return (cents / 100).toLocaleString("pt-BR", {
     style: "currency",

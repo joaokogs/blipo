@@ -24,6 +24,10 @@ export type MenuAvailabilityActionState = {
   error?: string;
 };
 
+export type OrderMoveState = {
+  error?: string;
+};
+
 export type CheckoutPriceChange = {
   id: string;
   name: string;

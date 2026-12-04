@@ -1,14 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { OrderAction } from "@/components/panel/order-action";
+import { OrdersBoard } from "@/components/panel/orders-board";
 import { PanelShell } from "@/components/panel/shell";
 import { requireStallUser } from "@/lib/auth";
-import { formatTime } from "@/lib/format";
 import {
   ACTIVE_ORDER_STATUSES,
-  formatBRL,
-  ORDER_STATUS_LABELS,
   type OrderStatus,
 } from "@/lib/order-utils";
 import { listOrders, type OrderView } from "@/lib/orders";
@@ -45,33 +42,6 @@ function matches(order: OrderView, filter: string): boolean {
   return status ? order.status === status : true;
 }
 
-function StatusPill({ status }: { status: OrderStatus }) {
-  const className =
-    status === "ready"
-      ? "bg-ink text-paper"
-      : status === "picked_up"
-        ? "border border-line text-ink-3"
-        : status === "cancelled"
-          ? "border border-line text-ink-3 line-through"
-          : "border border-ink text-ink";
-
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap px-2 py-1 font-mono text-[9px] tracking-[0.08em] uppercase ${className}`}
-    >
-      {ORDER_STATUS_LABELS[status]}
-    </span>
-  );
-}
-
-function paymentLabel(method: string): string {
-  if (method === "pay_at_pickup") return "Balcão";
-  if (method === "pix") return "PIX";
-  if (method === "card") return "Cartão";
-
-  return method;
-}
-
 export default async function OrdersPage({
   searchParams,
 }: {
@@ -105,8 +75,8 @@ export default async function OrdersPage({
             Pedidos
           </h1>
           <p className="mt-2 max-w-xl text-[12px] leading-5 text-ink-2">
-            Acompanhe a fila, marque pedidos como prontos e confirme a retirada
-            no balcão.
+            Acompanhe a fila e mova os pedidos entre as colunas. Confirme a
+            retirada depois de conferir o código e o pagamento no balcão.
           </p>
         </div>
 
@@ -131,7 +101,11 @@ export default async function OrdersPage({
           return (
             <Link
               key={filter.id}
-              href={filter.id === "todos" ? "/painel/pedidos" : `/painel/pedidos?status=${filter.id}`}
+              href={
+                filter.id === "todos"
+                  ? "/painel/pedidos"
+                  : `/painel/pedidos?status=${filter.id}`
+              }
               className={
                 isActive
                   ? "border border-ink bg-ink px-3 py-1.5 text-[11px] text-paper"
@@ -144,84 +118,7 @@ export default async function OrdersPage({
         })}
       </nav>
 
-      <div className="mt-4 overflow-x-auto border border-line">
-        <table className="w-full min-w-[980px] border-collapse text-left">
-          <thead className="bg-surface-2">
-            <tr>
-              {[
-                "Pedido",
-                "Cliente",
-                "Itens",
-                "Total",
-                "Pagamento",
-                "Status",
-                "Horário",
-                "Ação",
-              ].map((label) => (
-                <th
-                  key={label}
-                  className="mono-label px-4 py-3 font-normal whitespace-nowrap"
-                >
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  className="px-4 py-10 text-center text-[11px] text-ink-3"
-                >
-                  Nenhum pedido neste filtro.
-                </td>
-              </tr>
-            ) : null}
-
-            {filtered.map((order) => (
-              <tr
-                key={order.id}
-                className="border-t border-line align-middle hover:bg-surface"
-              >
-                <td className="px-4 py-3 whitespace-nowrap">
-                  <span className="font-mono text-[12px] font-medium">
-                    {order.code}
-                  </span>
-                  {order.pickupCode !== order.code ? (
-                    <span className="font-mono text-[12px] text-ink-3">
-                      {" "}· {order.pickupCode}
-                    </span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-3 text-[11px] whitespace-nowrap">
-                  {order.customerName ?? "Cliente"}
-                </td>
-                <td className="max-w-[280px] px-4 py-3 text-[10px] leading-4 text-ink-2">
-                  {order.itemsLabel || "—"}
-                </td>
-                <td className="px-4 py-3 text-[11px] whitespace-nowrap">
-                  {formatBRL(order.totalCents)}
-                </td>
-                <td className="px-4 py-3 text-[10px] whitespace-nowrap text-ink-2">
-                  {paymentLabel(order.paymentMethod)}
-                </td>
-                <td className="px-4 py-3">
-                  <StatusPill status={order.status} />
-                </td>
-                <td className="px-4 py-3 font-mono text-[10px] whitespace-nowrap text-ink-2">
-                  {formatTime(order.createdAt)}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end">
-                    <OrderAction orderId={order.id} status={order.status} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <OrdersBoard orders={filtered} />
     </PanelShell>
   );
 }

@@ -5,8 +5,10 @@ import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import { db } from "@/db/client";
 import { orderItems, orders } from "@/db/schema";
 
+import { formatTime } from "./format";
 import {
   ACTIVE_ORDER_STATUSES,
+  canMoveOrder,
   formatElapsed,
   type OrderStatus,
 } from "./order-utils";
@@ -21,6 +23,7 @@ export type OrderView = {
   totalCents: number;
   paymentMethod: string;
   createdAt: string;
+  createdLabel: string;
   readyAt: string | null;
   elapsed: string;
   itemsLabel: string;
@@ -77,6 +80,7 @@ function toView(
     totalCents: order.totalCents,
     paymentMethod: order.paymentMethod,
     createdAt: order.createdAt.toISOString(),
+    createdLabel: formatTime(order.createdAt),
     readyAt: order.readyAt?.toISOString() ?? null,
     elapsed: formatElapsed(order.createdAt),
     itemsLabel: list.map((item) => `${item.name} ×${item.quantity}`).join(", "),
@@ -213,44 +217,90 @@ export async function listOrders(stallId: string): Promise<OrderView[]> {
   return rows.map((row) => toView(row, itemMap.get(row.id)));
 }
 
+export type OrderTargetStatus = "preparing" | "ready" | "picked_up";
+
+export class OrderStatusError extends Error {}
+
+async function transitionOrderStatus(input: {
+  stallId: string;
+  orderId: string;
+  from: OrderStatus[];
+  next: OrderTargetStatus;
+}): Promise<void> {
+  if (
+    input.from.length === 0 ||
+    !input.from.every((status) => canMoveOrder(status, input.next))
+  ) {
+    throw new OrderStatusError("Movimento inválido para este pedido.");
+  }
+
+  const now = new Date();
+  const change =
+    input.next === "ready"
+      ? { status: "ready" as const, readyAt: now }
+      : input.next === "picked_up"
+        ? { status: "picked_up" as const, pickedUpAt: now }
+        : { status: "preparing" as const };
+
+  const updated = await db()
+    .update(orders)
+    .set(change)
+    .where(
+      and(
+        eq(orders.id, input.orderId),
+        eq(orders.stallId, input.stallId),
+        inArray(orders.status, input.from),
+      ),
+    )
+    .returning({ id: orders.id });
+
+  if (updated.length > 0) {
+    return;
+  }
+
+  const [current] = await db()
+    .select({ status: orders.status })
+    .from(orders)
+    .where(
+      and(eq(orders.id, input.orderId), eq(orders.stallId, input.stallId)),
+    )
+    .limit(1);
+
+  if (!current) {
+    throw new OrderStatusError("Pedido não encontrado.");
+  }
+
+  throw new OrderStatusError(
+    "Este pedido já mudou de coluna. A fila foi atualizada.",
+  );
+}
+
+export async function moveOrderStatus(input: {
+  stallId: string;
+  orderId: string;
+  from: OrderStatus;
+  to: OrderTargetStatus;
+}): Promise<void> {
+  await transitionOrderStatus({
+    stallId: input.stallId,
+    orderId: input.orderId,
+    from: [input.from],
+    next: input.to,
+  });
+}
+
 export async function setOrderStatus(input: {
   stallId: string;
   orderId: string;
   next: "ready" | "picked_up";
 }): Promise<void> {
-  const [order] = await db()
-    .select()
-    .from(orders)
-    .where(and(eq(orders.id, input.orderId), eq(orders.stallId, input.stallId)))
-    .limit(1);
-
-  if (!order) {
-    throw new Error("Pedido não encontrado.");
-  }
-
-  const now = new Date();
-
-  if (input.next === "ready") {
-    if (order.status !== "received" && order.status !== "preparing") {
-      throw new Error("Este pedido não pode ser marcado como pronto.");
-    }
-
-    await db()
-      .update(orders)
-      .set({ status: "ready", readyAt: now })
-      .where(eq(orders.id, order.id));
-
-    return;
-  }
-
-  if (order.status !== "ready") {
-    throw new Error("Só é possível entregar um pedido pronto.");
-  }
-
-  await db()
-    .update(orders)
-    .set({ status: "picked_up", pickedUpAt: now })
-    .where(eq(orders.id, order.id));
+  await transitionOrderStatus({
+    stallId: input.stallId,
+    orderId: input.orderId,
+    from:
+      input.next === "ready" ? ["received", "preparing"] : ["ready"],
+    next: input.next,
+  });
 }
 
 export async function getOrderCounts(stallId: string) {

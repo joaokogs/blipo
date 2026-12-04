@@ -88,7 +88,15 @@ export function LiveQueue({ orders }: { orders: OrderView[] }) {
                   {order.elapsed}
                 </td>
                 <td className="px-5 py-3 text-right">
-                  <OrderAction orderId={order.id} status={order.status} />
+                  <OrderAction
+                    orderId={order.id}
+                    status={order.status}
+                    code={order.code}
+                    pickupCode={order.pickupCode}
+                    customerName={order.customerName}
+                    totalCents={order.totalCents}
+                    paymentMethod={order.paymentMethod}
+                  />
                 </td>
               </tr>
             ))}
