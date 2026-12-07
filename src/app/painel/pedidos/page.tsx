@@ -78,6 +78,26 @@ export default async function OrdersPage({
             Acompanhe a fila e mova os pedidos entre as colunas. Confirme a
             retirada depois de conferir o código e o pagamento no balcão.
           </p>
+
+          <Link
+            href="/painel/cozinha"
+            className="mt-3 inline-flex items-center gap-2 border border-line px-3 py-2 text-[11px] text-ink-2 transition-colors hover:border-ink hover:text-ink"
+          >
+            Cozinha
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 8h10M9 4l4 4-4 4" />
+            </svg>
+          </Link>
         </div>
 
         <div className="flex gap-6 border-t border-line pt-3 sm:border-t-0 sm:pt-0">

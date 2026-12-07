@@ -2,9 +2,16 @@ import Link from "next/link";
 
 import { logout } from "@/app/actions/auth";
 
-export type PanelSection = "painel" | "pedidos" | "cardapio";
+export type PanelSection = "painel" | "pedidos" | "cozinha" | "cardapio";
 
-type IconName = "grid" | "bag" | "menu" | "chart" | "settings" | "exit";
+type IconName =
+  | "grid"
+  | "bag"
+  | "kitchen"
+  | "menu"
+  | "chart"
+  | "settings"
+  | "exit";
 
 function Icon({ name }: { name: IconName }) {
   const common = {
@@ -34,6 +41,16 @@ function Icon({ name }: { name: IconName }) {
       <svg {...common}>
         <path d="M3.5 5.5h9l.7 8.5H2.8l.7-8.5Z" />
         <path d="M6 5.5V4a2 2 0 0 1 4 0v1.5" />
+      </svg>
+    );
+  }
+
+  if (name === "kitchen") {
+    return (
+      <svg {...common}>
+        <path d="M2.5 6.5h11v3A3.5 3.5 0 0 1 10 13H6a3.5 3.5 0 0 1-3.5-3.5v-3Z" />
+        <path d="M1.5 6.5h13" />
+        <path d="M6 4V3M10 4V3" />
       </svg>
     );
   }
@@ -75,6 +92,7 @@ function Icon({ name }: { name: IconName }) {
 const navItems = [
   { label: "Painel", key: "painel" as const, icon: "grid" as const, href: "/painel" },
   { label: "Pedidos", key: "pedidos" as const, icon: "bag" as const, href: "/painel/pedidos" },
+  { label: "Cozinha", key: "cozinha" as const, icon: "kitchen" as const, href: "/painel/cozinha" },
   { label: "Cardápio", key: "cardapio" as const, icon: "menu" as const, href: "/painel/cardapio" },
   { label: "Relatórios", key: null, icon: "chart" as const, href: null },
   { label: "Configurações", key: null, icon: "settings" as const, href: null },

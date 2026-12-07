@@ -35,6 +35,7 @@ async function currentStallId(): Promise<string> {
 function revalidatePanel() {
   revalidatePath("/painel");
   revalidatePath("/painel/pedidos");
+  revalidatePath("/painel/cozinha");
 }
 
 export async function markOrderReady(formData: FormData): Promise<void> {

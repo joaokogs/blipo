@@ -35,6 +35,7 @@ type ItemRow = {
   name: string;
   quantity: number;
   unitPriceCents: number;
+  notes: string | null;
 };
 
 function startOfToday(): Date {
@@ -99,6 +100,7 @@ async function itemsForOrders(orderIds: string[]): Promise<ItemRow[]> {
       name: orderItems.name,
       quantity: orderItems.quantity,
       unitPriceCents: orderItems.unitPriceCents,
+      notes: orderItems.notes,
     })
     .from(orderItems)
     .where(inArray(orderItems.orderId, orderIds));
@@ -215,6 +217,76 @@ export async function listOrders(stallId: string): Promise<OrderView[]> {
   const itemMap = buildItemMap(items);
 
   return rows.map((row) => toView(row, itemMap.get(row.id)));
+}
+
+export type KitchenOrderStatus = Extract<
+  OrderStatus,
+  "received" | "preparing"
+>;
+
+export type KitchenOrderItem = {
+  name: string;
+  quantity: number;
+  notes: string | null;
+};
+
+export type KitchenOrder = {
+  id: string;
+  code: string;
+  pickupCode: string;
+  customerName: string | null;
+  status: KitchenOrderStatus;
+  totalCents: number;
+  paymentMethod: string;
+  createdAt: string;
+  elapsed: string;
+  items: KitchenOrderItem[];
+};
+
+const KITCHEN_ORDER_STATUSES: KitchenOrderStatus[] = [
+  "received",
+  "preparing",
+];
+
+export async function listKitchenOrders(
+  stallId: string,
+): Promise<KitchenOrder[]> {
+  const rows = await db()
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.stallId, stallId),
+        inArray(orders.status, KITCHEN_ORDER_STATUSES),
+      ),
+    )
+    .orderBy(asc(orders.createdAt));
+
+  const items = await itemsForOrders(rows.map((row) => row.id));
+  const itemMap = buildItemMap(items);
+
+  return rows.map((row) => {
+    const list = itemMap.get(row.id) ?? [];
+    const status: KitchenOrderStatus =
+      row.status === "preparing" ? "preparing" : "received";
+
+    return {
+      id: row.id,
+      code: row.code,
+      pickupCode: row.pickupCode,
+      customerName: row.customerName,
+      status,
+      totalCents: row.totalCents,
+      paymentMethod: row.paymentMethod,
+      createdAt: row.createdAt.toISOString(),
+      elapsed: formatElapsed(row.createdAt),
+      items: list.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        notes: item.notes?.trim() || null,
+      })),
+    };
+  });
 }
 
 export type OrderTargetStatus = "preparing" | "ready" | "picked_up";
