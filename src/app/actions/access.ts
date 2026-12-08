@@ -7,6 +7,7 @@ import {
   AccessError,
   createStall,
   grantAccess,
+  reissueAccess as issueReissueAccess,
   setStallEnabled,
 } from "@/lib/access";
 import type { AccessActionState } from "@/lib/action-types";
@@ -39,9 +40,9 @@ export async function releaseAccess(
     }
 
     const result = await grantAccess({
-      actorId: admin.id,
       stallId,
       email,
+      actorId: admin.id,
     });
 
     revalidatePath("/admin/acessos");
@@ -49,16 +50,18 @@ export async function releaseAccess(
     return { result };
   } catch (error) {
     if (error instanceof AccessError) {
+      revalidatePath("/admin/acessos");
       return { error: error.message };
     }
 
     console.error("[blipo] falha ao liberar acesso", error);
+    revalidatePath("/admin/acessos");
 
     return { error: "Não foi possível liberar o acesso. Tente novamente." };
   }
 }
 
-export async function resendAccess(
+export async function reissueAccess(
   _previousState: AccessActionState,
   formData: FormData,
 ): Promise<AccessActionState> {
@@ -66,16 +69,14 @@ export async function resendAccess(
 
   try {
     const stallId = String(formData.get("stallId") ?? "");
-    const email = String(formData.get("email") ?? "");
 
-    if (!stallId || !email) {
+    if (!stallId) {
       return { error: "Dados da barraca incompletos." };
     }
 
-    const result = await grantAccess({
-      actorId: admin.id,
+    const result = await issueReissueAccess({
       stallId,
-      email,
+      actorId: admin.id,
     });
 
     revalidatePath("/admin/acessos");
@@ -86,9 +87,11 @@ export async function resendAccess(
       return { error: error.message };
     }
 
-    console.error("[blipo] falha ao reenviar acesso", error);
+    console.error("[blipo] falha ao gerar link de acesso", error);
 
-    return { error: "Não foi possível reenviar o acesso. Tente novamente." };
+    return {
+      error: "Não foi possível enviar o link de acesso. Tente novamente.",
+    };
   }
 }
 

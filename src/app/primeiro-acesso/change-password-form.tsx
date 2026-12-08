@@ -7,8 +7,23 @@ import type { AuthActionState } from "@/lib/action-types";
 
 const initialState: AuthActionState = {};
 
-export function ChangePasswordForm() {
-  const [state, formAction, pending] = useActionState(changePassword, initialState);
+type PasswordAction = (
+  state: AuthActionState,
+  formData: FormData,
+) => Promise<AuthActionState>;
+
+type ChangePasswordFormProps = {
+  action?: PasswordAction;
+  submitLabel?: string;
+  footnote?: string;
+};
+
+export function ChangePasswordForm({
+  action = changePassword,
+  submitLabel = "Definir senha e entrar",
+  footnote = "Ao definir a senha, as outras sessões abertas nesta conta são encerradas.",
+}: ChangePasswordFormProps) {
+  const [state, formAction, pending] = useActionState(action, initialState);
 
   return (
     <form action={formAction} className="mt-8 flex flex-col gap-5">
@@ -48,12 +63,11 @@ export function ChangePasswordForm() {
       </label>
 
       <button type="submit" className="btn-primary mt-1" disabled={pending}>
-        {pending ? "Salvando…" : "Definir senha e entrar"}
+        {pending ? "Salvando…" : submitLabel}
       </button>
 
       <p className="border-t border-line pt-5 text-[11px] leading-5 text-ink-3">
-        Ao definir a senha definitiva, a senha temporária deixa de funcionar e
-        as outras sessões abertas nesta conta são encerradas.
+        {footnote}
       </p>
     </form>
   );

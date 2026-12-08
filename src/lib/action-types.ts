@@ -1,14 +1,42 @@
 export type AuthActionState = {
   error?: string;
+  success?: string;
 };
 
-export type AccessGrant = {
-  stallName: string;
-  email: string;
-  password: string;
-  emailSent: boolean;
-  emailError?: string;
-};
+/**
+ * Resultado do fragmento de um atalho antigo de cópia de senha. O e-mail de
+ * liberação atual não cria mais esses atalhos, mas a rota /copiar-senha segue
+ * aceitando tokens já enviados. Nunca inclui o token nem dados de conta; só a
+ * senha quando o link é válido e ainda está no prazo.
+ */
+export type TempPasswordLinkResult =
+  | { status: "ready"; password: string }
+  | { status: "expired" }
+  | { status: "invalid" };
+
+export type EmailDelivery =
+  | {
+      status: "sent";
+    }
+  | {
+      status: "failed";
+      message: string;
+    };
+
+export type AccessGrant =
+  | {
+      kind: "access_link";
+      stallId: string;
+      stallName: string;
+      email: string;
+      delivery: EmailDelivery;
+    }
+  | {
+      kind: "unchanged";
+      stallId: string;
+      stallName: string;
+      email: string;
+    };
 
 export type AccessActionState = {
   error?: string;
@@ -50,5 +78,5 @@ export type AccessRow = {
   mustChangePassword: boolean;
   lastAccessAt: string | null;
   lastSentAt: string | null;
-  status: "Definida" | "Temporária" | "Sem acesso";
+  status: "Definida" | "Pendente" | "Sem acesso";
 };

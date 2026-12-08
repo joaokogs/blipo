@@ -12,7 +12,7 @@ export const metadata = {
 const filters = [
   { id: "todas", label: "Todas" },
   { id: "com-acesso", label: "Com acesso" },
-  { id: "temporaria", label: "Senha temporária" },
+  { id: "pendentes", label: "Primeiro acesso pendente" },
   { id: "desabilitadas", label: "Desabilitadas" },
 ] as const;
 
@@ -28,7 +28,7 @@ export default async function AccessPage({
 
   const filtered = rows.filter((row) => {
     if (status === "com-acesso") return Boolean(row.email);
-    if (status === "temporaria") return row.status === "Temporária";
+    if (status === "pendentes") return row.status === "Pendente";
     if (status === "desabilitadas") return !row.enabled;
     return true;
   });
@@ -36,7 +36,7 @@ export default async function AccessPage({
   const counts = {
     total: rows.length,
     comAcesso: rows.filter((row) => row.email).length,
-    temporarias: rows.filter((row) => row.status === "Temporária").length,
+    pendentes: rows.filter((row) => row.status === "Pendente").length,
     desabilitadas: rows.filter((row) => !row.enabled).length,
   };
 
@@ -50,8 +50,9 @@ export default async function AccessPage({
               Acessos
             </h1>
             <p className="mt-2 max-w-xl text-[12px] leading-5 text-ink-2">
-              Libere o painel digitando o e-mail do responsável. A senha
-              temporária chega por e-mail e vale até o primeiro acesso.
+              Libere o painel digitando o e-mail do responsável. O sistema envia
+              um e-mail “Bem-vindo ao Blipo” com um link para a pessoa definir a
+              própria senha. Nenhum link ou senha é exibido aqui.
             </p>
           </div>
 
@@ -59,7 +60,7 @@ export default async function AccessPage({
             {[
               [counts.total, "barracas"],
               [counts.comAcesso, "com acesso"],
-              [counts.temporarias, "temporárias"],
+              [counts.pendentes, "pendentes"],
               [counts.desabilitadas, "desabilitadas"],
             ].map(([value, label]) => (
               <div key={label}>

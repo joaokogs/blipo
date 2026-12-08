@@ -1,4 +1,4 @@
-export type PasswordStatus = "Definida" | "Temporária" | "Sem acesso";
+export type PasswordStatus = "Definida" | "Pendente" | "Sem acesso";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -65,5 +65,5 @@ export function getPasswordStatus(input: {
     return "Sem acesso";
   }
 
-  return input.mustChangePassword ? "Temporária" : "Definida";
+  return input.mustChangePassword ? "Pendente" : "Definida";
 }

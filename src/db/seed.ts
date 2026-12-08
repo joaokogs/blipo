@@ -9,7 +9,6 @@ import {
   supabaseUrl as readSupabaseUrl,
 } from "../lib/env";
 import {
-  accessEvents,
   menuItems,
   orderItems,
   orders,
@@ -29,7 +28,7 @@ if (!url || !supabaseUrl || !serviceRoleKey) {
 }
 
 const sqlClient = postgres(url, { prepare: false, ssl: "require", max: 2 });
-const db = drizzle(sqlClient, { schema: { accessEvents, profiles, stalls } });
+const db = drizzle(sqlClient, { schema: { profiles, stalls } });
 const admin = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
@@ -656,22 +655,6 @@ async function main() {
         },
       });
 
-    if (seed.user.mustChange) {
-      const [existing] = await db
-        .select({ id: accessEvents.id })
-        .from(accessEvents)
-        .where(eq(accessEvents.stallId, stall.id))
-        .limit(1);
-
-      if (!existing) {
-        await db.insert(accessEvents).values({
-          stallId: stall.id,
-          actorId: adminId,
-          email: seed.user.email,
-          kind: "temp_password_sent",
-        });
-      }
-    }
   }
 
   if (fumacaStallId) {
@@ -681,7 +664,9 @@ async function main() {
   console.log("Pronto.");
   console.log("Admin: marina@saborerua.com / blipo1234");
   console.log("Barracas com senha definitiva: blipo1234");
-  console.log("Temporárias de seed: DOCE24HR (Doce Fino), MAR24HRS (Paella), PAO24HRS (Pão & Vinho)");
+  console.log(
+    "Pendentes legadas de seed (senha temporária antiga): DOCE24HR (Doce Fino), MAR24HRS (Paella), PAO24HRS (Pão & Vinho)",
+  );
 }
 
 main()

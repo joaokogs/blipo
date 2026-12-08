@@ -7,16 +7,26 @@ export const dynamic = "force-dynamic";
 const messages: Record<string, string> = {
   sessao: "Sua sessão expirou. Entre novamente.",
   desabilitado: "O acesso desta barraca foi desabilitado pela organização.",
+  convite:
+    "O link de acesso é inválido ou expirou. Peça à organização para enviar um novo link.",
+  recuperacao:
+    "O link de redefinição é inválido ou expirou. Use “Esqueci minha senha” para pedir outro.",
+};
+
+const confirmations: Record<string, string> = {
+  alterada:
+    "Senha redefinida. Entre com a nova senha para acessar o painel.",
 };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string; perfil?: string }>;
+  searchParams: Promise<{ erro?: string; perfil?: string; senha?: string }>;
 }) {
-  const { erro, perfil } = await searchParams;
+  const { erro, perfil, senha } = await searchParams;
   const isAdmin = perfil === "admin";
   const notice = erro ? messages[erro] : undefined;
+  const confirmation = senha ? confirmations[senha] : undefined;
 
   return (
     <main className="grid min-h-screen flex-1 grid-cols-1 lg:grid-cols-[1fr_1fr]">
@@ -39,7 +49,7 @@ export default async function LoginPage({
           </h1>
           <p className="mt-5 max-w-md text-sm leading-7 text-paper/60">
             {isAdmin
-              ? "Libere barracas, envie senhas temporárias e acompanhe quem está no ar durante o festival."
+              ? "Libere barracas, gere senhas de acesso e acompanhe quem está no ar durante o festival."
               : "Publique o cardápio, acompanhe a fila de pedidos e chame o cliente quando estiver pronto."}
           </p>
         </div>
@@ -98,12 +108,21 @@ export default async function LoginPage({
           <p className="mt-3 text-sm leading-6 text-ink-2">
             {isAdmin
               ? "Entre com a conta da organização para liberar e gerenciar o acesso das barracas."
-              : "Entre com o e-mail e a senha que a organização liberou para a sua barraca."}
+              : "Entre com o e-mail e a senha de acesso da sua barraca."}
           </p>
 
           {notice ? (
             <p className="mt-6 border border-ink bg-surface-2 px-4 py-3 text-[12px] leading-5">
               {notice}
+            </p>
+          ) : null}
+
+          {confirmation ? (
+            <p
+              role="status"
+              className="mt-6 border border-line bg-surface px-4 py-3 text-[12px] leading-5"
+            >
+              {confirmation}
             </p>
           ) : null}
 
@@ -120,11 +139,8 @@ export default async function LoginPage({
               </>
             ) : (
               <>
-                Primeiro acesso?{" "}
-                <Link href="/" className="link-underline text-ink">
-                  volte à página inicial
-                </Link>{" "}
-                e use a senha temporária recebida por e-mail.
+                Primeiro acesso? Abra o link “Bem-vindo ao Blipo” enviado pela
+                organização para definir sua senha e entrar no painel.
               </>
             )}
           </p>

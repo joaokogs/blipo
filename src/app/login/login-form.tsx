@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { login } from "@/app/actions/auth";
@@ -50,7 +51,9 @@ export function LoginForm() {
           <input type="checkbox" name="remember" className="size-3.5 accent-ink" />
           Manter conectado
         </label>
-        <span className="text-ink-3">Esqueci a senha · fale com a organização</span>
+        <Link href="/esqueci-senha" className="link-underline text-ink-2">
+          Esqueci minha senha
+        </Link>
       </div>
 
       <button type="submit" className="btn-primary mt-1" disabled={pending}>

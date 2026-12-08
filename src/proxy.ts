@@ -6,6 +6,16 @@ import { supabasePublishableKey, supabaseUrl } from "@/lib/env";
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  // O callback, a redefinição e a cópia de senha gerenciam suas próprias
+  // sessões (o atalho de cópia usa apenas o token no fragmento).
+  if (
+    ["/auth/confirm", "/redefinir-senha", "/copiar-senha"].includes(
+      request.nextUrl.pathname,
+    )
+  ) {
+    return response;
+  }
+
   const url = supabaseUrl();
   const key = supabasePublishableKey();
 

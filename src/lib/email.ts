@@ -1,90 +1,108 @@
 import "server-only";
 
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 
-type SendTempPasswordInput = {
+import { buildAccessEmail } from "./email-content";
+import {
+  sendAccessEmailWithTransport,
+  type AccessEmailResult,
+} from "./email-delivery";
+import { smtpAppPassword, smtpUser } from "./env";
+
+export type SendAccessEmailInput = {
   to: string;
   stallName: string;
-  password: string;
+  link: string;
 };
 
-type SendResult = {
-  sent: boolean;
-  error?: string;
-};
+export type SendAccessEmailResult = AccessEmailResult;
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+const GMAIL_HOST = "smtp.gmail.com";
+const GMAIL_PORT = 587;
+const CONNECTION_TIMEOUT_MS = 10_000;
+const GREETING_TIMEOUT_MS = 8_000;
+const SOCKET_TIMEOUT_MS = 15_000;
+
+function createGmailTransport(user: string, password: string) {
+  return nodemailer.createTransport({
+    host: GMAIL_HOST,
+    port: GMAIL_PORT,
+    // STARTTLS obrigatório: a conexão começa em claro e precisa subir para TLS
+    // antes de autenticar. Nunca use a porta 465 aqui sem mudar para secure.
+    secure: false,
+    requireTLS: true,
+    auth: {
+      user,
+      pass: password,
+    },
+    tls: {
+      minVersion: "TLSv1.2",
+    },
+    connectionTimeout: CONNECTION_TIMEOUT_MS,
+    greetingTimeout: GREETING_TIMEOUT_MS,
+    socketTimeout: SOCKET_TIMEOUT_MS,
+    // Nunca logar tráfego SMTP: o corpo contém o link de acesso.
+    debug: false,
+    logger: false,
+  });
 }
 
-function buildHtml(input: SendTempPasswordInput): string {
-  const stall = escapeHtml(input.stallName);
-  const password = escapeHtml(input.password);
+/**
+ * Envia o e-mail "Bem-vindo ao Blipo" com o link nativo do Supabase Auth pelo
+ * SMTP do Gmail configurado no próprio app. Retorna falha estruturada para a
+ * UI sem nunca expor link, token ou credenciais. O fluxo de recuperação do
+ * Supabase (Esqueci minha senha) continua separado.
+ */
+export async function sendAccessEmail(
+  input: SendAccessEmailInput,
+): Promise<SendAccessEmailResult> {
+  const user = smtpUser();
+  const password = smtpAppPassword();
 
-  return `<!doctype html>
-<html lang="pt-BR">
-  <body style="margin:0;padding:32px 16px;background:#f3f3f1;font-family:Inter,Helvetica,Arial,sans-serif;color:#0b0b0b;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e2de;">
-      <tr>
-        <td style="padding:32px;">
-          <p style="margin:0 0 24px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#6e6e6b;">Blipo · Festival Sabor &amp; Rua</p>
-          <h1 style="margin:0 0 12px;font-size:28px;line-height:1.2;font-weight:600;">Acesso da ${stall}</h1>
-          <p style="margin:0 0 28px;font-size:14px;line-height:1.6;color:#6e6e6b;">
-            A organização liberou o painel da sua barraca. Use a senha temporária abaixo
-            para entrar. No primeiro acesso o sistema vai pedir a criação de uma senha definitiva.
-          </p>
-          <p style="margin:0 0 8px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#a0a09c;">Senha temporária</p>
-          <p style="margin:0 0 8px;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;font-size:30px;letter-spacing:.18em;font-weight:600;">${password}</p>
-          <p style="margin:0 0 28px;font-size:12px;color:#6e6e6b;">Ela deixa de funcionar assim que você definir a senha definitiva.</p>
-          <a href="${escapeHtml(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000")}/login"
-             style="display:inline-block;background:#0b0b0b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:500;padding:14px 22px;">
-            Entrar no painel
-          </a>
-          <p style="margin:28px 0 0;font-size:11px;line-height:1.6;color:#a0a09c;">
-            Se você não esperava este e-mail, avise a organização do festival.
-            Por segurança, não compartilhe esta senha.
-          </p>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
-}
+  if (!user || !password) {
+    console.error(
+      "[blipo] envio de link de acesso sem SMTP configurado (SMTP_USER/SMTP_APP_PASSWORD)",
+    );
 
-export async function sendTempPasswordEmail(
-  input: SendTempPasswordInput,
-): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY;
-
-  if (!apiKey) {
-    if (process.env.NODE_ENV !== "production") {
-      console.log(
-        `[blipo] RESEND_API_KEY ausente. Senha temporária de ${input.to}: ${input.password}`,
-      );
-    }
-
-    return { sent: false, error: "Provedor de e-mail não configurado." };
+    return {
+      ok: false,
+      code: "ENOTCONFIGURED",
+      message:
+        "O envio de e-mail não está configurado no servidor. Defina SMTP_USER e SMTP_APP_PASSWORD.",
+    };
   }
 
-  const resend = new Resend(apiKey);
-  const from = process.env.EMAIL_FROM ?? "Blipo <onboarding@resend.dev>";
-
-  const { error } = await resend.emails.send({
-    from,
-    to: input.to,
-    subject: `Acesso ao painel · ${input.stallName}`,
-    html: buildHtml(input),
-    text: `Acesso da ${input.stallName}\n\nSenha temporária: ${input.password}\nEla deixa de funcionar assim que você definir a senha definitiva.\n\nEntre em ${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/login e defina sua senha definitiva no primeiro acesso.`,
+  const content = buildAccessEmail({
+    stallName: input.stallName,
+    email: input.to,
+    link: input.link,
   });
 
-  if (error) {
-    return { sent: false, error: error.message };
-  }
+  const transport = createGmailTransport(user, password);
 
-  return { sent: true };
+  try {
+    const result = await sendAccessEmailWithTransport({
+      transport,
+      from: `Blipo <${user}>`,
+      to: input.to,
+      content,
+    });
+
+    if (!result.ok) {
+      console.error("[blipo] falha ao enviar e-mail de acesso", {
+        code: result.code,
+      });
+    }
+
+    return result;
+  } finally {
+    try {
+      transport.close();
+    } catch (error) {
+      console.error(
+        "[blipo] falha ao encerrar transporte SMTP",
+        error instanceof Error ? error.name : "erro desconhecido",
+      );
+    }
+  }
 }
