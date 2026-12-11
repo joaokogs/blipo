@@ -1,15 +1,18 @@
 import "server-only";
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { menuItems, orderItems, orders, stalls } from "@/db/schema";
 
 import { isUuidV4 } from "./ids";
 import {
+  MAX_BAG_STALLS,
+  MAX_ORDER_HISTORY_LOOKUPS,
   PAY_AT_PICKUP,
   type StoreMenuItem,
   type StoreOrder,
+  type StoreOrderSummary,
   type StoreStall,
   type StoreStallSummary,
 } from "./storefront-types";
@@ -159,6 +162,75 @@ export async function getStoreStall(stallId: string): Promise<StoreStall | null>
   return { ...stall, items };
 }
 
+/**
+ * Carrega em lote as barracas de sacolas salvas no navegador. Inclui itens
+ * indisponíveis para que a página do carrinho consiga mostrar o que foi
+ * removido do cardápio, em vez de descartar a sacola silenciosamente.
+ */
+export async function getStoreStalls(stallIds: string[]): Promise<StoreStall[]> {
+  const ids = [
+    ...new Set(
+      stallIds
+        .filter((stallId): stallId is string => typeof stallId === "string" && isUuidV4(stallId))
+        .map((stallId) => stallId.toLowerCase()),
+    ),
+  ].slice(0, MAX_BAG_STALLS);
+
+  if (ids.length === 0) {
+    return [];
+  }
+
+  const stallRows = await db()
+    .select({
+      id: stalls.id,
+      name: stalls.name,
+      category: stalls.category,
+    })
+    .from(stalls)
+    .where(and(inArray(stalls.id, ids), eq(stalls.enabled, true)))
+    .orderBy(asc(stalls.name));
+
+  if (stallRows.length === 0) {
+    return [];
+  }
+
+  const itemRows = await db()
+    .select({
+      stallId: menuItems.stallId,
+      id: menuItems.id,
+      name: menuItems.name,
+      description: menuItems.description,
+      category: menuItems.category,
+      priceCents: menuItems.priceCents,
+      available: menuItems.available,
+      featured: menuItems.featured,
+    })
+    .from(menuItems)
+    .where(inArray(menuItems.stallId, stallRows.map((stall) => stall.id)))
+    .orderBy(asc(menuItems.position), asc(menuItems.name));
+
+  const itemsByStall = new Map<string, StoreMenuItem[]>();
+
+  for (const item of itemRows) {
+    const items = itemsByStall.get(item.stallId) ?? [];
+    items.push({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      category: item.category,
+      priceCents: item.priceCents,
+      available: item.available,
+      featured: item.featured,
+    });
+    itemsByStall.set(item.stallId, items);
+  }
+
+  return stallRows.map((stall) => ({
+    ...stall,
+    items: itemsByStall.get(stall.id) ?? [],
+  }));
+}
+
 export async function getStoreOrder(orderId: string): Promise<StoreOrder | null> {
   if (!isUuidV4(orderId)) {
     return null;
@@ -173,6 +245,7 @@ export async function getStoreOrder(orderId: string): Promise<StoreOrder | null>
       status: orders.status,
       totalCents: orders.totalCents,
       createdAt: orders.createdAt,
+      stallId: stalls.id,
       stallName: stalls.name,
       stallCategory: stalls.category,
     })
@@ -202,9 +275,88 @@ export async function getStoreOrder(orderId: string): Promise<StoreOrder | null>
     totalCents: order.totalCents,
     createdAt: order.createdAt.toISOString(),
     stall: {
+      id: order.stallId,
       name: order.stallName,
       category: order.stallCategory,
     },
     items,
   };
+}
+
+/**
+ * Consulta em lote a projeção mínima dos pedidos salvos no histórico local.
+ * Aplica o mesmo filtro de pagamento público e limita a quantidade de IDs para
+ * que a Server Action não vire uma consulta arbitrária e ilimitada.
+ */
+export async function getStoreOrderSummaries(
+  orderIds: string[],
+): Promise<StoreOrderSummary[]> {
+  const ids = [
+    ...new Set(
+      orderIds
+        .filter((orderId): orderId is string => typeof orderId === "string" && isUuidV4(orderId))
+        .map((orderId) => orderId.toLowerCase()),
+    ),
+  ].slice(0, MAX_ORDER_HISTORY_LOOKUPS);
+
+  if (ids.length === 0) {
+    return [];
+  }
+
+  const rows = await db()
+    .select({
+      id: orders.id,
+      code: orders.code,
+      status: orders.status,
+      createdAt: orders.createdAt,
+      stallId: stalls.id,
+      stallName: stalls.name,
+    })
+    .from(orders)
+    .innerJoin(stalls, eq(orders.stallId, stalls.id))
+    .where(
+      and(
+        inArray(orders.id, ids),
+        eq(orders.paymentMethod, PAY_AT_PICKUP),
+      ),
+    )
+    .orderBy(desc(orders.createdAt));
+
+  return rows.map((order) => ({
+    id: order.id,
+    code: order.code,
+    status: order.status,
+    createdAt: order.createdAt.toISOString(),
+    stall: {
+      id: order.stallId,
+      name: order.stallName,
+    },
+  }));
+}
+
+/**
+ * Confirma apenas a identidade de um pedido público da barraca, sem expor
+ * itens ou status. Usado para validar a referência local antes de retomar.
+ */
+export async function isPublicOrderOfStall(
+  orderId: string,
+  stallId: string,
+): Promise<boolean> {
+  if (!isUuidV4(orderId) || !isUuidV4(stallId)) {
+    return false;
+  }
+
+  const [order] = await db()
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.id, orderId),
+        eq(orders.stallId, stallId),
+        eq(orders.paymentMethod, PAY_AT_PICKUP),
+      ),
+    )
+    .limit(1);
+
+  return Boolean(order);
 }

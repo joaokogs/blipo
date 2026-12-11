@@ -12,6 +12,15 @@ import {
 
 import { submitStoreOrder } from "@/app/actions/checkout";
 import type { CheckoutActionState } from "@/lib/action-types";
+import {
+  EMPTY_CART,
+  cartStorageKey,
+  readStoredCart,
+  subscribeStoredCart,
+  writeStoredCart,
+} from "@/lib/cart-storage";
+import { readLastOrderId, rememberLastOrderId } from "@/lib/last-order";
+import { rememberOrderInHistory } from "@/lib/order-history";
 import { formatBRL } from "@/lib/order-utils";
 import {
   MAX_CART_ITEM_QUANTITY,
@@ -21,117 +30,8 @@ import {
   type StoreStall,
 } from "@/lib/storefront-types";
 
-type Cart = Record<string, number>;
 type CartLine = { item: StoreMenuItem; quantity: number };
 type Step = "bag" | "review";
-
-const EMPTY_CART: Cart = {};
-const cartCache = new Map<string, { raw: string; cart: Cart }>();
-const cartListeners = new Map<string, Set<() => void>>();
-
-function readStoredCart(storageKey: string): Cart {
-  if (typeof window === "undefined") {
-    return EMPTY_CART;
-  }
-
-  let raw: string | null = null;
-
-  try {
-    raw = window.localStorage.getItem(storageKey);
-  } catch {
-    return cartCache.get(storageKey)?.cart ?? EMPTY_CART;
-  }
-
-  const normalized = raw ?? "";
-  const cached = cartCache.get(storageKey);
-
-  if (cached && cached.raw === normalized) {
-    return cached.cart;
-  }
-
-  if (!raw) {
-    cartCache.set(storageKey, { raw: "", cart: EMPTY_CART });
-    return EMPTY_CART;
-  }
-
-  const cart: Cart = {};
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      for (const [itemId, value] of Object.entries(parsed)) {
-        if (
-          typeof value === "number" &&
-          Number.isInteger(value) &&
-          value > 0 &&
-          value <= MAX_CART_ITEM_QUANTITY
-        ) {
-          cart[itemId] = value;
-        }
-      }
-    }
-  } catch {
-    // Conteúdo local inválido: começa com a sacola vazia.
-  }
-
-  const value = Object.keys(cart).length > 0 ? cart : EMPTY_CART;
-  cartCache.set(storageKey, { raw: normalized, cart: value });
-
-  return value;
-}
-
-function subscribeStoredCart(storageKey: string, listener: () => void): () => void {
-  let listeners = cartListeners.get(storageKey);
-
-  if (!listeners) {
-    listeners = new Set();
-    cartListeners.set(storageKey, listeners);
-  }
-
-  listeners.add(listener);
-
-  function onStorage(event: StorageEvent) {
-    if (event.key !== storageKey) {
-      return;
-    }
-
-    cartCache.delete(storageKey);
-    listener();
-  }
-
-  window.addEventListener("storage", onStorage);
-
-  return () => {
-    listeners?.delete(listener);
-    if (listeners?.size === 0) {
-      cartListeners.delete(storageKey);
-    }
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-function writeStoredCart(storageKey: string, cart: Cart) {
-  const hasItems = Object.keys(cart).length > 0;
-  const value = hasItems ? cart : EMPTY_CART;
-  const raw = hasItems ? JSON.stringify(cart) : "";
-
-  cartCache.set(storageKey, { raw, cart: value });
-
-  try {
-    if (hasItems) {
-      window.localStorage.setItem(storageKey, raw);
-    } else {
-      window.localStorage.removeItem(storageKey);
-    }
-  } catch {
-    // Sem persistência local, a sacola continua funcionando nesta página.
-  }
-
-  for (const itemListener of cartListeners.get(storageKey) ?? []) {
-    itemListener();
-  }
-}
 
 function newOrderId(): string {
   const cryptoApi = globalThis.crypto;
@@ -375,7 +275,7 @@ function CheckoutForm({
 
 export function StallStore({ stall }: { stall: StoreStall }) {
   const router = useRouter();
-  const storageKey = `blipo.cart.${stall.id}`;
+  const storageKey = cartStorageKey(stall.id);
   const cart = useSyncExternalStore(
     (listener) => subscribeStoredCart(storageKey, listener),
     () => readStoredCart(storageKey),
@@ -475,6 +375,15 @@ export function StallStore({ stall }: { stall: StoreStall }) {
   }
 
   function finishOrder(confirmedOrderId: string, confirmedLines: CartLine[]) {
+    // Guarda a referência antes de navegar para permitir retomar esta tela e
+    // mantém o pedido no histórico local deste navegador.
+    const previousOrderId = readLastOrderId(stall.id);
+    if (previousOrderId) {
+      rememberOrderInHistory(previousOrderId);
+    }
+    rememberOrderInHistory(confirmedOrderId);
+    rememberLastOrderId(stall.id, confirmedOrderId);
+
     const updated = { ...readStoredCart(storageKey) };
 
     for (const { item, quantity } of confirmedLines) {

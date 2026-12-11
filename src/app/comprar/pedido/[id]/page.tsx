@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { OrderStatusRefresher } from "@/components/order-status-refresher";
+import { OrderExitLink } from "@/components/store/order-exit-link";
 import { formatDateTime } from "@/lib/format";
 import {
   ORDER_STATUS_LABELS,
@@ -125,12 +125,7 @@ export default async function PublicOrderPage({
       <OrderStatusRefresher active={isActive} />
 
       <div className="pt-6">
-        <Link
-          href="/comprar"
-          className="text-[11px] text-ink-2 underline-offset-4 hover:text-ink hover:underline"
-        >
-          ← Ver barraquinhas
-        </Link>
+        <OrderExitLink stallId={order.stall.id} orderId={id.toLowerCase()} />
       </div>
 
       <section className="mt-6 bg-ink px-5 py-8 text-paper sm:px-10 sm:py-10">

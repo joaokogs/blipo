@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { StallOrderResume } from "@/components/store/stall-order-resume";
 import { StallStore } from "@/components/store/stall-store";
 import { getStoreStall } from "@/lib/storefront";
 
@@ -30,18 +31,25 @@ export async function generateMetadata({
 
 export default async function StallPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ stallId: string }>;
+  searchParams: Promise<{ sacola?: string | string[] }>;
 }) {
-  const { stallId } = await params;
+  const [{ stallId }, query] = await Promise.all([params, searchParams]);
   const stall = await getStall(stallId);
 
   if (!stall) {
     notFound();
   }
 
+  const openedFromCart =
+    (typeof query.sacola === "string" ? query.sacola : query.sacola?.[0]) === "1";
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-28 sm:px-8 lg:pb-16">
+      {openedFromCart ? null : <StallOrderResume stallId={stall.id} />}
+
       <div className="pt-6">
         <Link
           href="/comprar"

@@ -1,9 +1,22 @@
 import Link from "next/link";
 
-export function StoreHeader() {
+import { getSessionUser } from "@/lib/auth";
+
+async function hasStoreSession(): Promise<boolean> {
+  try {
+    return Boolean(await getSessionUser());
+  } catch {
+    // O cardápio público não depende da autenticação para funcionar.
+    return false;
+  }
+}
+
+export async function StoreHeader() {
+  const hasSession = await hasStoreSession();
+
   return (
     <header className="border-b border-line bg-paper">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-8 sm:py-4">
         <Link href="/comprar" className="flex items-center gap-3">
           <span className="flex size-8 items-center justify-center bg-ink font-mono text-[13px] font-medium text-paper">
             S
@@ -16,12 +29,24 @@ export function StoreHeader() {
           </span>
         </Link>
 
-        <Link
-          href="/"
-          className="hidden text-[11px] text-ink-2 underline-offset-4 hover:text-ink hover:underline sm:inline"
-        >
-          Acesso das barracas
-        </Link>
+        <div className="ml-auto flex items-center gap-3 sm:gap-5">
+          {!hasSession ? (
+            <nav aria-label="Suas compras" className="flex items-center gap-2">
+              <Link href="/comprar/carrinho" className="btn-ghost whitespace-nowrap">
+                Carrinho
+              </Link>
+              <Link href="/comprar/pedidos" className="btn-ghost whitespace-nowrap">
+                Meus pedidos
+              </Link>
+            </nav>
+          ) : null}
+          <Link
+            href="/"
+            className="hidden text-[11px] text-ink-2 underline-offset-4 hover:text-ink hover:underline sm:inline"
+          >
+            Acesso das barracas
+          </Link>
+        </div>
       </div>
     </header>
   );

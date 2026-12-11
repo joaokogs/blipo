@@ -3,6 +3,8 @@ import type { OrderStatus } from "./order-utils";
 export const MAX_CART_LINES = 30;
 export const MAX_CART_ITEM_QUANTITY = 20;
 export const MAX_CART_QUANTITY = 50;
+export const MAX_BAG_STALLS = 50;
+export const MAX_ORDER_HISTORY_LOOKUPS = 50;
 export const PAY_AT_PICKUP = "pay_at_pickup";
 
 export type StoreMenuItem = {
@@ -47,8 +49,24 @@ export type StoreOrder = {
   totalCents: number;
   createdAt: string;
   stall: {
+    id: string;
     name: string;
     category: string | null;
   };
   items: StoreOrderItem[];
+};
+
+/**
+ * Projeção mínima usada pelo histórico local. Não inclui itens, cliente ou
+ * valores; a página de acompanhamento existente mostra os detalhes.
+ */
+export type StoreOrderSummary = {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  createdAt: string;
+  stall: {
+    id: string;
+    name: string;
+  };
 };
